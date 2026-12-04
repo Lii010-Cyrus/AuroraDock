@@ -1,0 +1,6 @@
+/build/
+/dist/
+*.user
+*.log
+settings.json*
+taskbar-region-lease.txt*
