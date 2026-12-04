@@ -4,6 +4,16 @@
 
 AuroraDock v1.3.0 is a per-user application launcher for Windows 11. Its floating glass Dock helps you launch, pin, and switch application windows while integrating with the Windows taskbar and Explorer.
 
+## Screenshots
+
+**Normal state**
+
+![AuroraDock in its normal state](images/dock-normal.png)
+
+**With a minimized window**
+
+![AuroraDock showing a live thumbnail of a minimized window on the right](images/dock-minimized-window.png)
+
 ## Features
 
 - The floating glass bar refracts the background and has highlighted edges and shadows. Its width adjusts to its contents. Hovered and neighboring icons magnify at different scales and spring back. Running indicators follow the Windows accent color.

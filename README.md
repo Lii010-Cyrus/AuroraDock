@@ -4,6 +4,16 @@
 
 AuroraDock（流光 Dock）v1.3.0 是為 Windows 11 設計的使用者層級應用程式啟動器。它提供懸浮玻璃 Dock，協助啟動、釘選及切換應用程式視窗，並與 Windows 工作列及 Explorer 整合。
 
+## 實機畫面
+
+**一般狀態**
+
+![一般狀態下的流光 Dock](images/dock-normal.png)
+
+**有最小化視窗**
+
+![流光 Dock 右側顯示最小化視窗的即時縮圖](images/dock-minimized-window.png)
+
 ## 功能
 
 - 玻璃懸浮列有折射、高光及陰影，寬度依內容調整。滑鼠停在圖示上時，主圖示與兩側圖示會分級放大並自然回彈。執行狀態指示沿用 Windows 強調色。
