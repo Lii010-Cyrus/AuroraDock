@@ -176,10 +176,10 @@ namespace AuroraDock
                 pin.ShellId = appId;
                 if (!String.IsNullOrWhiteSpace(display)) pin.Name = display;
                 if (String.Equals(Path.GetFileName(pin.Target), "explorer.exe", StringComparison.OrdinalIgnoreCase) ||
-                    String.Equals(Path.GetFileName(file), "File Explorer.lnk", StringComparison.OrdinalIgnoreCase) ||
-                    pin.Name == "檔案總管")
+                    String.Equals(appId, "Microsoft.Windows.Explorer", StringComparison.OrdinalIgnoreCase) ||
+                    Ui.IsFileExplorerName(Path.GetFileNameWithoutExtension(file)) || Ui.IsFileExplorerName(pin.Name))
                 {
-                    pin.Name = Ui.Text("檔案總管", "File Explorer");
+                    pin.Name = Ui.Text(UiMessage.FileExplorer);
                     pin.ShellId = "Microsoft.Windows.Explorer";
                     pin.Target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
                     pin.Key = WindowCatalog.PathKey(pin.Target);

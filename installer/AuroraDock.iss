@@ -1,5 +1,5 @@
 #define AppName "AuroraDock"
-#define AppVersion "1.3.0"
+#define AppVersion "1.4.0"
 #define ProjectUrl "https://github.com/Lii010-Cyrus/AuroraDock"
 #ifndef BuildDirectory
   #define BuildDirectory "..\build"
@@ -38,10 +38,16 @@ SolidCompression=yes
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
+Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [CustomMessages]
 english.StartAtSignIn=Start AuroraDock at Windows sign-in
 chinesetraditional.StartAtSignIn=登入 Windows 時啟動 AuroraDock
+chinesesimplified.StartAtSignIn=登录 Windows 时启动 AuroraDock
+korean.StartAtSignIn=Windows 로그인 시 AuroraDock 시작
+japanese.StartAtSignIn=Windows にサインインしたときに AuroraDock を起動
 
 [Tasks]
 Name: "startup"; Description: "{cm:StartAtSignIn}"; Flags: unchecked

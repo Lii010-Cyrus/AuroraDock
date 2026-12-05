@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("AuroraDock")]
 [assembly: AssemblyDescription("A floating glass dock for the Windows desktop")]
 [assembly: AssemblyProduct("AuroraDock")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace AuroraDock
 {
@@ -28,6 +28,7 @@ namespace AuroraDock
                 try
                 {
                     var settings = DockSettings.Load();
+                    Ui.UseLanguage(settings.Language);
 #if DOCK_TEST
                     if (DockForm.TryRunQualityCheck(args, settings)) return;
 #endif
@@ -37,7 +38,7 @@ namespace AuroraDock
                 catch (Exception ex)
                 {
                     Record(ex);
-                    MessageBox.Show(Ui.Text("流光 Dock 無法啟動或已停止。", "AuroraDock could not start or has stopped.") + "\n\n" + ex.Message,
+                    MessageBox.Show(Ui.Text(UiMessage.StartupFailed) + "\n\n" + ex.Message,
                         Ui.Product, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }

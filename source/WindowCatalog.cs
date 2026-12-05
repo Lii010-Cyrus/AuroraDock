@@ -58,6 +58,8 @@ namespace AuroraDock
         internal static string PathKey(string path) { return "file:" + path; }
         internal bool Watching { get { return hooks.Count == 6; } }
 
+        internal void InvalidateAppNames() { known.Clear(); }
+
         internal void Watch()
         {
             Hook(Windows.EventForeground, Windows.EventForeground);
@@ -190,7 +192,7 @@ namespace AuroraDock
             if (path != null)
             {
                 if (String.Equals(System.IO.Path.GetFileName(path), "explorer.exe", StringComparison.OrdinalIgnoreCase))
-                    name = Ui.Text("檔案總管", "File Explorer");
+                    name = Ui.Text(UiMessage.FileExplorer);
                 else
                 {
                     try { name = FileVersionInfo.GetVersionInfo(path).FileDescription; }

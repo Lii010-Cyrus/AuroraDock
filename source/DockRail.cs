@@ -80,7 +80,6 @@ namespace AuroraDock
         private readonly List<DockSprite> sprites = new List<DockSprite>();
         private readonly List<DockSprite> leaving = new List<DockSprite>();
         internal readonly List<PreviewTile> PreviewTiles = new List<PreviewTile>();
-        private readonly FontFamily typeface = new FontFamily("Microsoft JhengHei UI");
         private Font tooltip;
         private float proposedSize, proposedPadding, unit;
         private int hotIndex = -1;
@@ -113,7 +112,7 @@ namespace AuroraDock
             if (tooltip == null || unit != dpi)
             {
                 if (tooltip != null) tooltip.Dispose();
-                tooltip = new Font(typeface, 13 * dpi, FontStyle.Regular, GraphicsUnit.Pixel);
+                tooltip = new Font("Segoe UI", 13 * dpi, FontStyle.Regular, GraphicsUnit.Pixel);
             }
             unit = dpi;
         }
@@ -451,7 +450,6 @@ namespace AuroraDock
         {
             glass.Dispose();
             if (tooltip != null) tooltip.Dispose();
-            typeface.Dispose();
         }
     }
 }

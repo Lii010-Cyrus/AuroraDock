@@ -26,9 +26,10 @@ namespace AuroraDock
         private readonly Timer refresh = new Timer { Interval = 105 };
         private readonly Timer delayed = new Timer { Interval = 640 };
         private readonly Timer fallback = new Timer { Interval = 6000 };
+        private readonly Timer fullscreenCheck = new Timer { Interval = 650 };
         private readonly Timer tooltip = new Timer { Interval = 470 };
         private readonly Timer pinRefresh = new Timer { Interval = 240 };
-        private readonly Font menuFont = new Font(Ui.Text("Microsoft JhengHei UI", "Segoe UI"), 10, FontStyle.Regular);
+        private readonly Font menuFont = new Font("Segoe UI", 10, FontStyle.Regular);
         private readonly List<string> runningOrder = new List<string>();
         private readonly List<string> minimizedOrder = new List<string>();
         private List<DockItem> all = new List<DockItem>();
@@ -40,7 +41,7 @@ namespace AuroraDock
         private WallpaperStrip wallpaper;
         private ContextMenuStrip openMenu;
         private float unit = 1;
-        private bool initialized, compact, displayDirty, wallpaperDirty, reduced, highContrast, hotkey, closeHotkey;
+        private bool initialized, compact, fullscreenHidden, displayDirty, wallpaperDirty, reduced, highContrast, hotkey, closeHotkey;
         private volatile bool stopping;
         private bool sampleWallpaper = true;
         private string hover, pressed;
@@ -66,6 +67,11 @@ namespace AuroraDock
             refresh.Tick += delegate { refresh.Stop(); Reconcile(); };
             delayed.Tick += delegate { delayed.Stop(); replacement.Start(); QueueRefresh(); };
             fallback.Tick += delegate { QueueRefresh(); };
+            fullscreenCheck.Tick += delegate
+            {
+                if (Windows.IsFullscreenWindow(Windows.GetForegroundWindow(), screenBounds, pid) != fullscreenHidden)
+                    QueueRefresh();
+            };
             pinRefresh.Tick += delegate
             {
                 pinRefresh.Stop();
@@ -222,8 +228,33 @@ namespace AuroraDock
                 ConfigureDisplay();
                 force = true;
             }
-            List<WindowTask> tasks = catalog.Read();
             IntPtr current = Windows.GetForegroundWindow();
+            fullscreenCheck.Enabled = settings.HideForFullscreen;
+            bool hide = settings.HideForFullscreen && Windows.IsFullscreenWindow(current, screenBounds, pid);
+            if (hide)
+            {
+                if (!fullscreenHidden)
+                {
+                    fullscreenHidden = true;
+                    if (openMenu != null) openMenu.Close();
+                    ResetHover();
+                    animation.Stop();
+                    frameClock.Reset();
+                    thumbnails.Clear();
+                    Hide();
+                }
+                return;
+            }
+
+            bool returning = fullscreenHidden;
+            fullscreenHidden = false;
+            if (returning)
+            {
+                foreground = IntPtr.Zero;
+                force = true;
+            }
+
+            List<WindowTask> tasks = catalog.Read();
             ReadForeground(current, tasks);
             bool nextCompact = settings.CompactForLargeWindows && Windows.IsLargeWindow(foreground, screenBounds);
             force |= nextCompact != compact;
@@ -236,7 +267,7 @@ namespace AuroraDock
             overflow = all.Count <= capacity ? new List<DockItem>() : all.Skip(capacity - 1).ToList();
             List<DockItem> next = overflow.Count == 0 ? all : all.Take(capacity - 1).Concat(new[]
             {
-                new DockItem { Key = DockRail.OverflowKey, Name = String.Format(Ui.Text("更多項目（{0}）", "More items ({0})"), overflow.Count), Overflow = true }
+                new DockItem { Key = DockRail.OverflowKey, Name = String.Format(Ui.Text(UiMessage.MoreItems), overflow.Count), Overflow = true }
             }).ToList();
 
             bool change = force || !SameVisuals(visibleItems, next);
@@ -258,6 +289,7 @@ namespace AuroraDock
                 change = true;
             }
             if (change) WakeAnimation();
+            if (returning) Show();
         }
 
         private void ReadForeground(IntPtr current, IEnumerable<WindowTask> tasks)
@@ -312,8 +344,8 @@ namespace AuroraDock
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
             var result = new List<DockItem>
             {
-                MakeSystemItem(DockSettings.StartKey, Ui.Text("開始", "Start")),
-                MakeSystemItem(DockSettings.TaskViewKey, Ui.Text("工作檢視", "Task view"))
+                MakeSystemItem(DockSettings.StartKey, Ui.Text(UiMessage.Start)),
+                MakeSystemItem(DockSettings.TaskViewKey, Ui.Text(UiMessage.TaskView))
             };
             var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (Pin pin in taskbarPins)
@@ -372,7 +404,7 @@ namespace AuroraDock
 
         private void WakeAnimation()
         {
-            if (stopping || surface == null) return;
+            if (stopping || fullscreenHidden || surface == null) return;
             if (!animation.Enabled)
             {
                 frameClock.Restart();
@@ -633,10 +665,11 @@ namespace AuroraDock
 
         private void ShowSwitcher()
         {
+            if (fullscreenHidden) return;
             var menu = CreateMenu();
             FillSwitcher(menu.Items, all);
             menu.Items.Add(new ToolStripSeparator());
-            var commands = new ToolStripMenuItem(Ui.Text("Dock 設定", "Dock settings"));
+            var commands = new ToolStripMenuItem(Ui.Text(UiMessage.Settings));
             FillSettings(commands.DropDownItems);
             menu.Items.Add(commands);
             Point where = new Point(band.X + band.Width / 2, band.Y + (int)rail.Plate.Top);
@@ -675,7 +708,7 @@ namespace AuroraDock
 
         private static string RestoreTitle(WindowTask window)
         {
-            return String.Format(Ui.Text("還原｜{0}", "Restore {0}"), ShortTitle(window.Title));
+            return String.Format(Ui.Text(UiMessage.RestoreNamedWindow), ShortTitle(window.Title));
         }
 
         private void FillWindows(ToolStripItemCollection into, IEnumerable<WindowTask> windows)
@@ -695,8 +728,8 @@ namespace AuroraDock
             else if (item.Minimized != null)
             {
                 WindowTask window = item.Minimized;
-                Add(menu.Items, Ui.Text("還原視窗", "Restore window"), delegate { ActivateWindow(window, false); });
-                Add(menu.Items, Ui.Text("關閉視窗", "Close window"), delegate { if (IsLive(window)) Windows.PostMessage(window.Handle, Windows.WmClose, IntPtr.Zero, IntPtr.Zero); });
+                Add(menu.Items, Ui.Text(UiMessage.RestoreWindow), delegate { ActivateWindow(window, false); });
+                Add(menu.Items, Ui.Text(UiMessage.CloseWindow), delegate { if (IsLive(window)) Windows.PostMessage(window.Handle, Windows.WmClose, IntPtr.Zero, IntPtr.Zero); });
             }
             else
             {
@@ -706,21 +739,21 @@ namespace AuroraDock
                 {
                     if (live.Count > 0) menu.Items.Add(new ToolStripSeparator());
                     Pin destination = item.Pin ?? (live.Count > 0 ? live[0].App.AsPin() : null);
-                    if (destination != null) Add(menu.Items, live.Count == 0 ? Ui.Text("開啟", "Open") : Ui.Text("開啟新視窗", "Open new window"), destination.Launch);
+                    if (destination != null) Add(menu.Items, Ui.Text(live.Count == 0 ? UiMessage.Open : UiMessage.OpenNewWindow), destination.Launch);
                     if (destination != null && item.Key != DockSettings.TaskViewKey)
-                        Add(menu.Items, Ui.Text("在「開始」管理釘選…", "Manage pins in Start…"), Windows.OpenStart);
+                        Add(menu.Items, Ui.Text(UiMessage.ManagePins), Windows.OpenStart);
                     if (live.Count == 1)
                     {
                         WindowTask window = live[0];
-                        if (!window.Minimized) Add(menu.Items, Ui.Text("縮小視窗", "Minimize window"), delegate { if (IsLive(window)) Windows.ShowWindowAsync(window.Handle, 6); });
-                        Add(menu.Items, Ui.Text("關閉視窗", "Close window"), delegate { if (IsLive(window)) Windows.PostMessage(window.Handle, Windows.WmClose, IntPtr.Zero, IntPtr.Zero); });
+                        if (!window.Minimized) Add(menu.Items, Ui.Text(UiMessage.MinimizeWindow), delegate { if (IsLive(window)) Windows.ShowWindowAsync(window.Handle, 6); });
+                        Add(menu.Items, Ui.Text(UiMessage.CloseWindow), delegate { if (IsLive(window)) Windows.PostMessage(window.Handle, Windows.WmClose, IntPtr.Zero, IntPtr.Zero); });
                     }
                 }
             }
             if (!switchOnly)
             {
                 if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
-                var sub = new ToolStripMenuItem(Ui.Text("Dock 設定", "Dock settings"));
+                var sub = new ToolStripMenuItem(Ui.Text(UiMessage.Settings));
                 FillSettings(sub.DropDownItems);
                 menu.Items.Add(sub);
             }
@@ -737,40 +770,54 @@ namespace AuroraDock
 
         private void FillSettings(ToolStripItemCollection into)
         {
-            Add(into, Ui.Text("在「開始」管理 Windows 釘選…", "Manage Windows pins in Start…"), Windows.OpenStart);
-            var scale = new ToolStripMenuItem(Ui.Text("圖示大小", "Icon size"));
-            Add(scale.DropDownItems, Ui.Text("小", "Small"), delegate { Change(delegate { settings.IconSize = 36; }); }, settings.IconSize == 36);
-            Add(scale.DropDownItems, Ui.Text("標準", "Standard"), delegate { Change(delegate { settings.IconSize = 44; }); }, settings.IconSize == 44);
-            Add(scale.DropDownItems, Ui.Text("大", "Large"), delegate { Change(delegate { settings.IconSize = 52; }); }, settings.IconSize == 52);
+            Add(into, Ui.Text(UiMessage.ManagePins), Windows.OpenStart);
+            var language = new ToolStripMenuItem(Ui.Text(UiMessage.Language));
+            Add(language.DropDownItems, Ui.Text(UiMessage.SystemLanguage),
+                delegate { Change(delegate { settings.Language = null; }); }, settings.Language == null);
+            language.DropDownItems.Add(new ToolStripSeparator());
+            foreach (LanguageChoice choice in Ui.Languages)
+            {
+                string code = choice.Code;
+                Add(language.DropDownItems, choice.NativeName,
+                    delegate { Change(delegate { settings.Language = code; }); }, settings.Language == code);
+            }
+            into.Add(language);
+            var scale = new ToolStripMenuItem(Ui.Text(UiMessage.IconSize));
+            Add(scale.DropDownItems, Ui.Text(UiMessage.Small), delegate { Change(delegate { settings.IconSize = 36; }); }, settings.IconSize == 36);
+            Add(scale.DropDownItems, Ui.Text(UiMessage.Standard), delegate { Change(delegate { settings.IconSize = 44; }); }, settings.IconSize == 44);
+            Add(scale.DropDownItems, Ui.Text(UiMessage.Large), delegate { Change(delegate { settings.IconSize = 52; }); }, settings.IconSize == 52);
             into.Add(scale);
-            var motion = new ToolStripMenuItem(Ui.Text("動畫", "Animation"));
-            Add(motion.DropDownItems, Ui.Text("標準", "Standard"), delegate { Change(delegate { settings.Motion = "full"; }); }, settings.Motion == "full");
-            Add(motion.DropDownItems, Ui.Text("省電", "Power saving"), delegate { Change(delegate { settings.Motion = "eco"; }); }, settings.Motion == "eco");
-            Add(motion.DropDownItems, Ui.Text("減少動態", "Reduced motion"), delegate { Change(delegate { settings.Motion = "off"; }); }, settings.Motion == "off");
+            var motion = new ToolStripMenuItem(Ui.Text(UiMessage.Animation));
+            Add(motion.DropDownItems, Ui.Text(UiMessage.Standard), delegate { Change(delegate { settings.Motion = "full"; }); }, settings.Motion == "full");
+            Add(motion.DropDownItems, Ui.Text(UiMessage.PowerSaving), delegate { Change(delegate { settings.Motion = "eco"; }); }, settings.Motion == "eco");
+            Add(motion.DropDownItems, Ui.Text(UiMessage.ReducedMotion), delegate { Change(delegate { settings.Motion = "off"; }); }, settings.Motion == "off");
             into.Add(motion);
             var screens = Screen.AllScreens;
             if (screens.Length > 1)
             {
-                var display = new ToolStripMenuItem(Ui.Text("顯示器", "Display"));
-                Add(display.DropDownItems, Ui.Text("主要顯示器", "Primary display"), delegate { Change(delegate { settings.Monitor = null; }); }, String.IsNullOrEmpty(settings.Monitor));
+                var display = new ToolStripMenuItem(Ui.Text(UiMessage.Display));
+                Add(display.DropDownItems, Ui.Text(UiMessage.PrimaryDisplay), delegate { Change(delegate { settings.Monitor = null; }); }, String.IsNullOrEmpty(settings.Monitor));
                 foreach (Screen screen in screens)
                 {
                     Screen selected = screen;
-                    string name = screen.DeviceName.Replace(@"\\.\DISPLAY", Ui.Text("顯示器 ", "Display "));
-                    string label = String.Format(Ui.Text("{0}（{1} × {2}）", "{0} ({1} × {2})"), name, screen.Bounds.Width, screen.Bounds.Height);
+                    string name = screen.DeviceName.Replace(@"\\.\DISPLAY", Ui.Text(UiMessage.DisplayPrefix));
+                    string label = String.Format("{0} ({1} × {2})", name, screen.Bounds.Width, screen.Bounds.Height);
                     Add(display.DropDownItems, label, delegate { Change(delegate { settings.Monitor = selected.DeviceName; }); }, settings.Monitor == selected.DeviceName);
                 }
                 into.Add(display);
             }
             into.Add(new ToolStripSeparator());
-            Add(into, Ui.Text("顯示獨立的縮小視窗", "Show minimized windows separately"), delegate { Change(delegate { settings.SeparateMinimized = !settings.SeparateMinimized; }); }, settings.SeparateMinimized);
-            Add(into, Ui.Text("最大化或全螢幕時縮小 Dock", "Compact Dock for maximized or full-screen windows"),
+            Add(into, Ui.Text(UiMessage.SeparateMinimized), delegate { Change(delegate { settings.SeparateMinimized = !settings.SeparateMinimized; }); }, settings.SeparateMinimized);
+            Add(into, Ui.Text(UiMessage.CompactMaximized),
                 delegate { Change(delegate { settings.CompactForLargeWindows = !settings.CompactForLargeWindows; }); },
                 settings.CompactForLargeWindows);
+            Add(into, Ui.Text(UiMessage.HideFullscreen),
+                delegate { Change(delegate { settings.HideForFullscreen = !settings.HideForFullscreen; }); },
+                settings.HideForFullscreen);
             bool startup = Startup.Enabled();
-            Add(into, Ui.Text("登入 Windows 時啟動", "Start at Windows sign-in"), delegate { Startup.SetEnabled(!startup); }, startup);
+            Add(into, Ui.Text(UiMessage.StartAtSignIn), delegate { Startup.SetEnabled(!startup); }, startup);
             into.Add(new ToolStripSeparator());
-            var back = new ToolStripMenuItem(Ui.Text("切回 Windows 工作列並結束 Dock", "Restore Windows taskbar and quit"))
+            var back = new ToolStripMenuItem(Ui.Text(UiMessage.RestoreTaskbar))
             {
                 ShortcutKeyDisplayString = closeHotkey ? "Ctrl+Alt+F12" : ""
             };
@@ -787,6 +834,12 @@ namespace AuroraDock
                 settings = DockSettings.Load();
                 throw;
             }
+            if (Ui.UseLanguage(settings.Language))
+            {
+                Text = Ui.Product;
+                catalog.InvalidateAppNames();
+                taskbarPins = TaskbarPins.Read();
+            }
             ConfigureDisplay();
             Reconcile(true);
         }
@@ -797,7 +850,7 @@ namespace AuroraDock
             catch (Exception ex)
             {
                 Program.Record(ex);
-                MessageBox.Show(Ui.Text("操作無法完成。請確認程式、捷徑及安裝路徑可以存取。", "The action could not be completed. Check that the app, shortcut, and install path are accessible.") + "\n\n" + ex.Message,
+                MessageBox.Show(Ui.Text(UiMessage.OperationFailed) + "\n\n" + ex.Message,
                     Ui.Product, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
@@ -862,6 +915,7 @@ namespace AuroraDock
             refresh.Dispose();
             delayed.Dispose();
             fallback.Dispose();
+            fullscreenCheck.Dispose();
             tooltip.Dispose();
             pinRefresh.Dispose();
             menuFont.Dispose();

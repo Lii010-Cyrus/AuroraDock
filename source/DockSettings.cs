@@ -100,8 +100,10 @@ namespace AuroraDock
         [DataMember] public int IconSize;
         [DataMember] public string Motion;
         [DataMember] public string Monitor;
+        [DataMember(EmitDefaultValue = false)] public string Language;
         [DataMember] public bool SeparateMinimized;
         [DataMember] public bool CompactForLargeWindows;
+        [DataMember] public bool HideForFullscreen;
 
         [OnDeserializing]
         private void Init(StreamingContext context)
@@ -110,6 +112,7 @@ namespace AuroraDock
             Motion = "full";
             SeparateMinimized = true;
             CompactForLargeWindows = true;
+            HideForFullscreen = true;
         }
 
         internal static DockSettings Load()
@@ -125,6 +128,7 @@ namespace AuroraDock
                         if (settings == null) continue;
                         if (settings.IconSize != 36 && settings.IconSize != 44 && settings.IconSize != 52) settings.IconSize = 44;
                         if (settings.Motion != "full" && settings.Motion != "eco" && settings.Motion != "off") settings.Motion = "full";
+                        settings.Language = Ui.NormalizeLanguage(settings.Language);
                         return settings;
                     }
                 }

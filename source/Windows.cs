@@ -128,6 +128,8 @@ namespace AuroraDock
         [DllImport("user32")] internal static extern bool SetForegroundWindow(IntPtr hwnd);
         [DllImport("user32")] internal static extern bool ShowWindowAsync(IntPtr hwnd, int mode);
         [DllImport("user32")] internal static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+        [DllImport("user32")] private static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
+        [DllImport("user32")] private static extern bool ClientToScreen(IntPtr hwnd, ref PointI point);
         [DllImport("user32", EntryPoint = "GetWindowLongW")] internal static extern int GetStyle(IntPtr hwnd, int index);
         [DllImport("user32", EntryPoint = "GetClassLongPtrW")] internal static extern IntPtr GetClassValue(IntPtr hwnd, int index);
         [DllImport("user32", CharSet = CharSet.Unicode)] internal static extern int GetWindowText(IntPtr hwnd, StringBuilder buffer, int size);
@@ -173,6 +175,7 @@ namespace AuroraDock
         [DllImport("shell32", CharSet = CharSet.Unicode)] internal static extern IntPtr SHGetFileInfo(string path, uint attributes, out ShellFileInfo info, uint size, uint flags);
         [DllImport("shell32", CharSet = CharSet.Unicode)] internal static extern int SHCreateItemFromParsingName(string name, IntPtr context, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out ShellImageFactory factory);
         [DllImport("shell32")] internal static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out PropertyStore store);
+        [DllImport("shell32")] private static extern int SHQueryUserNotificationState(out int state);
         [DllImport("ole32")] internal static extern int PropVariantClear(ref Variant value);
 
         internal static uint ProcessId(IntPtr hwnd)
@@ -234,10 +237,52 @@ namespace AuroraDock
             IntPtr monitor = MonitorFromPoint(new PointI(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2), 2);
             if (MonitorFromWindow(hwnd, 2) != monitor) return false;
             if (IsZoomed(hwnd)) return true;
-            var rect = VisibleBounds(hwnd);
-            if (rect.IsEmpty) return false;
-            return rect.Left <= screen.Left + 4 && rect.Top <= screen.Top + 4 &&
-                rect.Right >= screen.Right - 4 && rect.Bottom >= screen.Bottom - 4;
+            return CoversDisplay(VisibleBounds(hwnd), screen);
+        }
+
+        internal static bool IsFullscreenWindow(IntPtr current, Rectangle screen, uint ownPid)
+        {
+            const uint RootWindow = 2;
+            const uint NearestMonitor = 2;
+            const int RunningD3DFullscreen = 3;
+            const int Caption = 0x00C00000;
+            IntPtr hwnd = GetAncestor(current, RootWindow);
+            if (screen.IsEmpty || hwnd == IntPtr.Zero || hwnd == GetShellWindow() || ProcessId(hwnd) == ownPid ||
+                !IsWindowVisible(hwnd) || IsIconic(hwnd) || IsCloaked(hwnd)) return false;
+
+            switch (ClassName(hwnd))
+            {
+                case "Progman":
+                case "WorkerW":
+                case "Shell_TrayWnd":
+                case "Shell_SecondaryTrayWnd":
+                case "ForegroundStaging":
+                case "MultitaskingViewFrame":
+                    return false;
+            }
+
+            IntPtr monitor = MonitorFromPoint(new PointI(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2), NearestMonitor);
+            int state;
+            if (MonitorFromWindow(hwnd, NearestMonitor) == monitor &&
+                SHQueryUserNotificationState(out state) == 0 && state == RunningD3DFullscreen) return true;
+
+            if (IsZoomed(hwnd) && (GetStyle(hwnd, -16) & Caption) == Caption) return false;
+            if (!CoversDisplay(VisibleBounds(hwnd), screen)) return false;
+
+            Rect client;
+            if (!GetClientRect(hwnd, out client)) return false;
+            var start = new PointI(client.Left, client.Top);
+            var end = new PointI(client.Right, client.Bottom);
+            return ClientToScreen(hwnd, ref start) && ClientToScreen(hwnd, ref end) &&
+                CoversDisplay(Rectangle.FromLTRB(start.X, start.Y, end.X, end.Y), screen);
+        }
+
+        private static bool CoversDisplay(Rectangle window, Rectangle screen)
+        {
+            const int edgeTolerance = 4;
+            return window.Width > 0 && window.Height > 0 && window.Left <= screen.Left + edgeTolerance &&
+                window.Top <= screen.Top + edgeTolerance && window.Right >= screen.Right - edgeTolerance &&
+                window.Bottom >= screen.Bottom - edgeTolerance;
         }
 
         internal static void OpenStart()
@@ -279,7 +324,7 @@ namespace AuroraDock
             {
                 if (dib != IntPtr.Zero) Windows.DeleteObject(dib);
                 if (dc != IntPtr.Zero) Windows.DeleteDC(dc);
-                throw new InvalidOperationException("無法配置 Dock 的繪圖緩衝區。");
+                throw new InvalidOperationException(Ui.Text(UiMessage.RenderBufferFailed));
             }
             previous = Windows.SelectObject(dc, dib);
             try
